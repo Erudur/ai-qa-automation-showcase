@@ -1,6 +1,6 @@
 # AI-Driven QA Automation Showcase
 
-[![E2E Tests](https://github.com/AbelNDiaz/ai-qa-automation-showcase/actions/workflows/tests.yml/badge.svg)](https://github.com/AbelNDiaz/ai-qa-automation-showcase/actions/workflows/tests.yml)
+[![E2E Tests](https://github.com/Erudur/ai-qa-automation-showcase/actions/workflows/tests.yml/badge.svg)](https://github.com/Erudur/ai-qa-automation-showcase/actions/workflows/tests.yml)
 ![Playwright](https://img.shields.io/badge/Playwright-1.62-45ba4b?logo=playwright&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178c6?logo=typescript&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-blue)
@@ -67,7 +67,7 @@ itself (see [Honesty note on "self-healing" locators](docs/AI_DRIVEN_PROCESS.md#
 ## Getting started
 
 ```bash
-git clone https://github.com/AbelNDiaz/ai-qa-automation-showcase.git
+git clone https://github.com/Erudur/ai-qa-automation-showcase.git
 cd ai-qa-automation-showcase
 npm install
 npx playwright install --with-deps
