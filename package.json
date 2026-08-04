@@ -1,0 +1,39 @@
+{
+  "name": "ai-qa-automation-showcase",
+  "version": "1.0.0",
+  "description": "AI-driven QA Automation showcase: an end-to-end Playwright + TypeScript testing framework built with an AI-assisted engineering workflow, including AI-powered result summarization and self-healing locators.",
+  "main": "index.js",
+  "private": true,
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "test:auth": "playwright test tests/auth",
+    "test:catalog": "playwright test tests/catalog",
+    "test:cart": "playwright test tests/cart",
+    "test:checkout": "playwright test tests/checkout",
+    "test:api": "playwright test tests/api",
+    "report": "playwright show-report",
+    "ai:summarize": "ts-node ai/summarize-results.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "playwright",
+    "qa-automation",
+    "e2e-testing",
+    "typescript",
+    "ai-driven-testing"
+  ],
+  "author": "Abel",
+  "license": "MIT",
+  "devDependencies": {
+    "@playwright/test": "^1.62.1",
+    "@types/node": "^22.10.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.7.2"
+  }
+}
