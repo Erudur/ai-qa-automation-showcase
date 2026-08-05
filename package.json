@@ -10,8 +10,10 @@
   },
   "scripts": {
     "test": "playwright test",
+    "test:mock": "playwright test --config=playwright.mock.config.ts",
     "test:headed": "playwright test --headed",
     "test:ui": "playwright test --ui",
+    "mock": "node tools/mock-demoblaze/server.js",
     "test:auth": "playwright test tests/auth",
     "test:catalog": "playwright test tests/catalog",
     "test:cart": "playwright test tests/cart",

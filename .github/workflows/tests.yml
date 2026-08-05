@@ -7,8 +7,7 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    # Nightly run so the suite keeps validating against the live demo site
-    # even when nobody is pushing commits.
+    # Nightly, so drift in the live demo site surfaces even with no commits.
     - cron: '0 6 * * *'
 
 permissions:
@@ -21,30 +20,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  test:
-    name: Run Playwright suite
+  # ---------------------------------------------------------------------------
+  # Blocking signal. Runs the full suite against a local mock of the app, so a
+  # red build here always means "our code broke" and never "a third-party demo
+  # site changed or went down".
+  # ---------------------------------------------------------------------------
+  self-check:
+    name: Framework self-check (mocked app)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
 
-      - name: Install dependencies
-        run: npm ci
+      - run: npm ci
 
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium firefox webkit
+        run: npx playwright install --with-deps chromium
 
-      - name: Run Playwright tests
-        run: npx playwright test
-        continue-on-error: true
-        id: run_tests
+      - name: Run suite against the mocked app
+        run: npm run test:mock
 
       - name: Generate AI-assisted run summary
         if: always()
@@ -52,49 +51,100 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: self-check-report
+          path: |
+            playwright-report/
+            ai/last-run-summary.md
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # Informational. Same specs, real target (demoblaze.com), all three browsers.
+  # Marked continue-on-error on purpose: the system under test is a public demo
+  # nobody here controls, so its downtime must not present itself as a defect in
+  # this repository. Its report is still published and worth reading.
+  # ---------------------------------------------------------------------------
+  live-site:
+    name: Live site run (informational)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Run suite against demoblaze.com
+        id: run_tests
+        continue-on-error: true
+        run: npx playwright test
+
+      - name: Generate AI-assisted run summary
+        if: always()
+        run: npm run ai:summarize
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+      - name: Publish summary to the job page
+        if: always()
+        run: cat ai/last-run-summary.md >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload HTML report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: live-site-report
           path: playwright-report/
           retention-days: 14
 
-      - name: Upload AI run summary
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ai-run-summary
-          path: ai/last-run-summary.md
-          retention-days: 14
-
-      - name: Fail the job if tests failed
+      - name: Surface the live-site result
         if: steps.run_tests.outcome == 'failure'
-        run: exit 1
+        run: |
+          echo "::warning title=Live site run failed::The suite failed against demoblaze.com. \
+          Check whether the site changed or was unavailable — the mocked self-check is the \
+          authoritative signal for this repository's own correctness."
 
+  # ---------------------------------------------------------------------------
   publish-report:
     name: Publish report to GitHub Pages
-    needs: test
+    needs: [self-check, live-site]
     if: always() && github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Download HTML report
+      - name: Download live-site report
         uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
-          name: playwright-report
+          name: live-site-report
           path: playwright-report
 
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
+      - name: Fall back to the self-check report if the live run produced none
+        run: |
+          if [ ! -f playwright-report/index.html ]; then
+            echo "No live-site report found; the Pages deploy will use a placeholder."
+            mkdir -p playwright-report
+            echo "<h1>No report available for this run</h1>" > playwright-report/index.html
+          fi
 
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
         with:
           path: playwright-report
 
-      - name: Deploy to GitHub Pages
-        id: deployment
+      - id: deployment
         uses: actions/deploy-pages@v4

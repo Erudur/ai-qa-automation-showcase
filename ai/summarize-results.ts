@@ -70,13 +70,42 @@ function collectFailures(suites: PlaywrightSuite[], acc: FailingTest[] = []): Fa
   return acc;
 }
 
+type Verdict = 'healthy' | 'failing' | 'flaky-only' | 'nothing-ran';
+
+/**
+ * Classifies a run before describing it.
+ *
+ * The distinction that matters here is "nothing ran" vs "everything passed". A run where
+ * every test was skipped has zero failures, and a naive summarizer happily reports it as
+ * green — which is exactly the kind of falsely reassuring signal a QA report must never
+ * produce. It gets its own verdict.
+ */
+function classify(report: PlaywrightJsonResult): Verdict {
+  const { expected, unexpected, flaky } = report.stats;
+  if (unexpected > 0) return 'failing';
+  if (expected === 0 && flaky === 0) return 'nothing-ran';
+  if (flaky > 0) return 'flaky-only';
+  return 'healthy';
+}
+
+const VERDICT_LINES: Record<Verdict, string> = {
+  healthy: '**Verdict: healthy** — every test that ran passed. ✅',
+  failing: '**Verdict: failing** — see the failures below. ❌',
+  'flaky-only': '**Verdict: passed with flakes** — tests only went green on retry. ⚠️',
+  'nothing-ran':
+    '**Verdict: no tests executed** — nothing passed and nothing failed, so this run proves nothing. ⚠️',
+};
+
 function buildDeterministicSummary(report: PlaywrightJsonResult, failures: FailingTest[]): string {
   const { expected, unexpected, flaky, skipped, duration } = report.stats;
   const total = expected + unexpected + flaky + skipped;
   const durationSeconds = (duration / 1000).toFixed(1);
+  const verdict = classify(report);
 
   const lines = [
     '# Test Run Summary',
+    '',
+    VERDICT_LINES[verdict],
     '',
     `- Total: ${total}`,
     `- Passed: ${expected}`,
@@ -93,8 +122,6 @@ function buildDeterministicSummary(report: PlaywrightJsonResult, failures: Faili
       lines.push(`- **${failure.title}**: ${failure.error}`);
     }
     lines.push('');
-  } else {
-    lines.push('No failures. ✅', '');
   }
 
   return lines.join('\n');
@@ -111,12 +138,14 @@ async function buildAiNarrative(
 
   const model = process.env.ANTHROPIC_MODEL ?? 'claude-sonnet-5';
   const prompt = `You are summarizing a Playwright E2E test run for a QA automation portfolio project.
+Verdict (computed deterministically, do not contradict it): ${classify(report)}
 Stats: ${JSON.stringify(report.stats)}
 Failures: ${JSON.stringify(failures, null, 2)}
 
 Write a concise (max 120 words) plain-English executive summary for a non-QA stakeholder:
-what happened, how serious it is, and one concrete suggested next step. If there are no
-failures, just note the suite is healthy and mention overall coverage confidence.`;
+what happened, how serious it is, and one concrete suggested next step. If the verdict is
+"nothing-ran", say plainly that the run proves nothing because no tests executed — do not
+describe it as a pass.`;
 
   try {
     const response = await fetch('https://api.anthropic.com/v1/messages', {

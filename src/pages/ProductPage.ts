@@ -25,6 +25,16 @@ export class ProductPage extends BasePage {
     return (await this.productPrice.textContent())?.trim() ?? '';
   }
 
+  /** Numeric price parsed out of the "$360 *includes tax" price container. */
+  async getPrice(): Promise<number> {
+    const text = await this.getPriceText();
+    const match = text.match(/\$\s*([\d.,]+)/);
+    if (!match) {
+      throw new Error(`Could not parse a price out of "${text}"`);
+    }
+    return Number(match[1].replace(/,/g, ''));
+  }
+
   /**
    * Adding to cart triggers a native "Product added" confirmation alert.
    * Returns the alert text so tests can assert on it explicitly rather than

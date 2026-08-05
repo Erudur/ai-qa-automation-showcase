@@ -1,4 +1,4 @@
-import { Locator, Page } from '@playwright/test';
+import { Locator, Page, expect } from '@playwright/test';
 import { BasePage } from './BasePage';
 
 export class CartPage extends BasePage {
@@ -13,12 +13,20 @@ export class CartPage extends BasePage {
     this.placeOrderButton = page.getByRole('button', { name: 'Place Order' });
   }
 
-  async goto(): Promise<void> {
+  /**
+   * Navigates to the cart and waits for its contents to finish loading.
+   *
+   * The cart shell renders immediately but the rows and total are populated by a
+   * follow-up XHR, so we wait for the expected number of rows to settle rather than
+   * for an arbitrary timeout.
+   */
+  async goto(expectedItems?: number): Promise<void> {
     await this.page.goto('/cart.html');
-    // Cart contents are fetched asynchronously after the page shell loads.
-    await this.page.waitForFunction(
-      () => document.querySelector('#totalp')?.textContent !== undefined,
-    );
+    await this.placeOrderButton.waitFor({ state: 'visible' });
+
+    if (expectedItems !== undefined) {
+      await expect(this.cartRows).toHaveCount(expectedItems);
+    }
   }
 
   async getItemCount(): Promise<number> {
@@ -34,14 +42,19 @@ export class CartPage extends BasePage {
     return Number(text) || 0;
   }
 
+  /**
+   * Deletes the first row matching `name` and waits for the table to shrink.
+   * `.first()` is deliberate: the cart legitimately allows the same product twice,
+   * and a bare filtered locator would raise a strict-mode violation in that case.
+   */
   async removeItem(name: string): Promise<void> {
-    const row = this.cartRows.filter({ hasText: name });
     const initialCount = await this.cartRows.count();
-    await row.getByRole('link', { name: 'Delete' }).click();
-    await this.page.waitForFunction(
-      (expected) => document.querySelectorAll('#tbodyid tr').length === expected,
-      initialCount - 1,
-    );
+    await this.cartRows
+      .filter({ hasText: name })
+      .first()
+      .getByRole('link', { name: 'Delete' })
+      .click();
+    await expect(this.cartRows).toHaveCount(initialCount - 1);
   }
 
   async openPlaceOrderModal(): Promise<void> {

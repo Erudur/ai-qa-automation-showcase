@@ -1,4 +1,4 @@
-import { Locator, Page } from '@playwright/test';
+import { Locator, Page, expect } from '@playwright/test';
 import { BasePage } from './BasePage';
 import { resolveResilient } from '../utils/resilientLocator';
 
@@ -127,12 +127,37 @@ export class HomePage extends BasePage {
       { name: 'onclick-attribute', resolve: () => this.page.locator(`a[onclick*="${CATEGORY_MAP[category]}"]`) },
       { name: 'text-fallback', resolve: () => this.page.getByText(category, { exact: true }) },
     ]);
+
+    // The grid is repopulated by an XHR, and the previous (unfiltered) cards stay in the
+    // DOM until the response's callback repaints them. Waiting for ".card to be visible"
+    // (or even for the XHR to return) therefore passes instantly against STALE content and
+    // makes the caller assert on the previous category's products. So we snapshot the grid
+    // and wait for it to actually change.
+    //
+    // Caveat worth knowing: re-selecting the category that is already displayed would not
+    // change the grid and would time out here. That's an acceptable trade for correctness —
+    // and it fails loudly rather than passing on stale data.
+    const before = (await this.getVisibleProductNames()).join('|');
+
     await link.click();
-    await this.productCards.first().waitFor({ state: 'visible' });
+
+    await expect
+      .poll(async () => (await this.getVisibleProductNames()).join('|'), {
+        message: `product grid never refreshed after selecting "${category}"`,
+        timeout: 15_000,
+      })
+      .not.toBe(before);
   }
 
+  /**
+   * Opens a product from the catalog grid.
+   *
+   * Scoped to the card *titles* rather than `getByRole('link', { name })` over the whole
+   * page: each card wraps its thumbnail in a second link to the same product, and any
+   * duplicate accessible name would raise a strict-mode violation instead of clicking.
+   */
   async openProductByName(name: string): Promise<void> {
-    await this.page.getByRole('link', { name, exact: true }).click();
+    await this.productCards.locator('.card-title a').filter({ hasText: name }).first().click();
   }
 
   async getVisibleProductNames(): Promise<string[]> {
