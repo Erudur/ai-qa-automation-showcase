@@ -97,8 +97,27 @@ const AUTH_JS = `
 function post(url, body) {
   return fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)}).then(r=>r.json());
 }
-function show(id){ document.getElementById(id).style.display='block'; }
-function hide(id){ document.getElementById(id).style.display='none'; }
+// Modals behave like Bootstrap's, including the part that bites: closing one starts a
+// fade transition, and a show() requested while that transition is still running is
+// silently ignored. The real site hides the signup modal right after a successful signup
+// while an alert() is blocking the JS thread, so a test that accepts the alert and
+// immediately reopens the modal lands inside that window and the modal never reappears.
+// Reproduced here so the hermetic suite covers it — an earlier version of this mock
+// opened and closed modals instantly and therefore missed the bug entirely.
+let modalTransitioning = false;
+function show(id){
+  if (modalTransitioning) return;
+  const el = document.getElementById(id);
+  el.style.display='block';
+  el.setAttribute('aria-hidden','false');
+}
+function hide(id){
+  const el = document.getElementById(id);
+  el.style.display='none';
+  el.setAttribute('aria-hidden','true');
+  modalTransitioning = true;
+  setTimeout(() => { modalTransitioning = false; }, 400);
+}
 document.getElementById('signin2').onclick = () => show('signInModal');
 document.getElementById('login2').onclick = () => show('logInModal');
 document.getElementById('logout2').onclick = () => { localStorage.removeItem('user'); location.href='index.html'; };

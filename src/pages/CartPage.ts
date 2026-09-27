@@ -5,12 +5,14 @@ export class CartPage extends BasePage {
   readonly cartRows: Locator;
   readonly totalPrice: Locator;
   readonly placeOrderButton: Locator;
+  private readonly orderModal: Locator;
 
   constructor(page: Page) {
     super(page);
     this.cartRows = page.locator('#tbodyid tr');
     this.totalPrice = page.locator('#totalp');
     this.placeOrderButton = page.getByRole('button', { name: 'Place Order' });
+    this.orderModal = page.locator('#orderModal');
   }
 
   /**
@@ -54,10 +56,13 @@ export class CartPage extends BasePage {
       .first()
       .getByRole('link', { name: 'Delete' })
       .click();
-    await expect(this.cartRows).toHaveCount(initialCount - 1);
+    // Deleting a row round-trips to the backend and then re-fetches the cart, which on the
+    // live site is comfortably slower than the default expect timeout — this was one of the
+    // flaky results in the nightly live run, not a genuine failure.
+    await expect(this.cartRows).toHaveCount(initialCount - 1, { timeout: 20_000 });
   }
 
   async openPlaceOrderModal(): Promise<void> {
-    await this.placeOrderButton.click();
+    await this.openModal(this.placeOrderButton, this.orderModal);
   }
 }

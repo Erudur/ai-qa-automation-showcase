@@ -64,13 +64,11 @@ export class HomePage extends BasePage {
   }
 
   async openSignupModal(): Promise<void> {
-    await this.signupNavLink.click();
-    await this.signupModal.waitFor({ state: 'visible' });
+    await this.openModal(this.signupNavLink, this.signupModal);
   }
 
   async openLoginModal(): Promise<void> {
-    await this.loginNavLink.click();
-    await this.loginModal.waitFor({ state: 'visible' });
+    await this.openModal(this.loginNavLink, this.loginModal);
   }
 
   /**

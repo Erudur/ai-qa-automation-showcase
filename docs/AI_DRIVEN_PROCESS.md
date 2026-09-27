@@ -88,6 +88,47 @@ three more defects that the live run had been masking:
 A suite whose only target is a third-party site cannot distinguish "my code is broken" from
 "their site changed", and that ambiguity is where trust in CI goes to die.
 
+## 3b. The mock earning its keep: a live-site race, fed back into the hermetic suite
+
+Two months of nightly runs later, the live-site job had settled at 52 passed, 1 failed,
+3 flaky. The single hard failure, on `signing up twice with the same username is rejected`:
+
+```
+TimeoutError: locator.waitFor: Timeout 10000ms exceeded.
+  waiting for locator('#signInModal') to be visible
+  23 × locator resolved to hidden <div ... id="signInModal" class="modal fade" aria-hidden="true">
+```
+
+**Root cause.** Bootstrap silently ignores a request to show a modal while a previous one
+is still running its fade-out transition. demoblaze closes the signup modal right after a
+successful signup, and does it behind a native `alert()` that blocks the JS thread. The
+step timeline shows the test accepting that alert and clicking the trigger again ~14 ms
+later — squarely inside the transition window. The click was swallowed and the modal never
+reappeared.
+
+**What made this interesting.** The mock did not catch it, because it opened and closed
+modals instantly with `display`, with no transition to race against. So the mock was
+extended to model Bootstrap's actual behaviour — a `hide()` starts a 400 ms window during
+which `show()` is a no-op — and the suite was re-run *before* touching the page objects.
+The bug reproduced immediately, and more broadly than on the live site: 9 of 18 specs
+failed, not 1. The live site had simply been lucky about timing on most of them.
+
+**The fix** (`BasePage.openModal`) retries the whole click-then-wait block via
+`expect(...).toPass()`, which rides out the transition without coupling the page objects to
+Bootstrap's internal state or sprinkling fixed sleeps through the suite. Afterwards: 18/18
+green against the stricter mock. The same helper now backs the login and order modals, and
+the cart-deletion assertion — one of the three flaky results — got a timeout matched to a
+real backend round-trip.
+
+**The trade-off, stated plainly:** retrying a trigger click could in principle mask an
+application bug where a modal only opens on the second attempt. That is the accepted cost
+of handling a UI framework's transition model, and it is written in the helper's docstring
+so the next person weighs it deliberately rather than discovering it by surprise.
+
+**The lesson:** a flaky third-party result is not noise to be retried away. This one was a
+real defect in the page objects, and the right response was to make the hermetic
+environment reproduce it, so it can never regress silently again.
+
 ## 4. Verifying that the tests can actually fail
 
 Green tests prove nothing until you have seen them go red for the right reason. Faults were

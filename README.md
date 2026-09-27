@@ -59,6 +59,9 @@ repo teaches a team to ignore its own CI. Details in
 - **Tests verified to be able to fail**: assertions were checked by injecting faults into the
   mock — 13 of 18 specs went red, and the 5 survivors were exactly the ones not touching the
   mutated behaviour.
+- **Live-site findings fed back into the mock**: when the nightly run surfaced a Bootstrap
+  modal race, the mock was extended to reproduce it *before* the fix was written, so the
+  hermetic suite now guards against that regression permanently.
 
 ## Project structure
 
